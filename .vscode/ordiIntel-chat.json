@@ -1,0 +1,55 @@
+{
+  "version": "1.0.0",
+  "history": {
+    "sessions": [
+      {
+        "id": "1761792877991-zlhgh54",
+        "title": "Hello!",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Hello!",
+            "id": "1761792878308-fdkzqtg",
+            "timestamp": "2025-10-30T02:54:38.308Z"
+          },
+          {
+            "role": "assistant",
+            "content": "Hello! I'm Ordi Intel, your AI assistant for code intelligence and analysis. How can I help you today?",
+            "isStreaming": false,
+            "id": "1761792879997-km67m4r",
+            "timestamp": "2025-10-30T02:54:39.997Z"
+          },
+          {
+            "role": "user",
+            "content": "Graph",
+            "id": "1761793735331-hk009e9",
+            "timestamp": "2025-10-30T03:08:55.331Z"
+          },
+          {
+            "role": "assistant",
+            "content": "I received your message: \"Graph\"\n\n**Note:** This is a stub LLM response. Full AI integration is planned for future releases. The LLM service is ready to be connected to:\n\n- OpenAI GPT models\n- Anthropic Claude\n- Local models (Ollama)\n- Custom AI endpoints\n\nFor now, I can help you analyze your codebase using the Import Maps feature!",
+            "isStreaming": false,
+            "id": "1761793735351-fczvryv",
+            "timestamp": "2025-10-30T03:08:55.351Z"
+          },
+          {
+            "role": "user",
+            "content": "Import map",
+            "id": "1761793748857-3snik3u",
+            "timestamp": "2025-10-30T03:09:08.857Z"
+          },
+          {
+            "role": "assistant",
+            "content": "I can help you analyze import dependencies in your codebase. Use the \"Import Maps: Generate Import Map\" command to analyze your project structure, detect circular dependencies, and visualize import relationships.",
+            "isStreaming": false,
+            "id": "1761793748880-4nck33w",
+            "timestamp": "2025-10-30T03:09:08.880Z"
+          }
+        ],
+        "createdAt": "2025-10-30T02:54:37.991Z",
+        "updatedAt": "2025-10-30T03:09:10.393Z"
+      }
+    ],
+    "currentSessionId": "1761792877991-zlhgh54"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "name": "browser-tool",
+  "version": "1.0.0",
+  "description": "Browser tool with Playwright for web search and extraction",
+  "main": "dist/index.js",
+  "bin": {
+    "browser-tool": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "ts-node src/index.ts",
+    "cli": "ts-node src/cli.ts",
+    "agent": "ts-node src/agentCli.ts",
+    "server": "ts-node src/server.ts"
+  },
+  "keywords": [
+    "playwright",
+    "browser",
+    "search",
+    "agent-tool"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@langchain/google-genai": "^0.1.4",
+    "@langchain/openai": "^0.3.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "p-limit": "^5.0.0",
+    "playwright": "^1.48.0",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.5",
+    "@types/node": "^20.11.5",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3"
+  }
+}
