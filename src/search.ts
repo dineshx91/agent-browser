@@ -9,6 +9,13 @@ chromium.use(stealth());
 
 export type SerpResult = { rank: number; title: string; url: string; snippet?: string };
 
+export class ScraperError extends Error {
+  constructor(public readonly engine: string, message: string) {
+    super(`[${engine}] ${message}`);
+    this.name = 'ScraperError';
+  }
+}
+
 function buildKeywordFilter(query: string) {
   const tokens = query
     .toLowerCase()
@@ -64,24 +71,33 @@ function isGoogleInternalUrl(href: string): boolean {
   return false;
 }
 
+async function saveDebugScreenshot(page: any, filename: string): Promise<void> {
+  try {
+    const os = await import('os');
+    const path = await import('path');
+    const p = path.join(os.tmpdir(), filename);
+    await page.screenshot({ path: p });
+    console.log(`[search] screenshot saved to ${p}`);
+  } catch (e) {
+    console.warn(`[search] failed to save screenshot ${filename}:`, e instanceof Error ? e.message : e);
+  }
+}
+
 async function searchDuckDuckGo(page: any, query: string, topK: number, lang: string): Promise<Omit<SerpResult, 'rank'>[]> {
   const url = `https://duckduckgo.com/?q=${encodeURIComponent(query)}&kl=${lang}-${lang}`;
-  console.log(`[agent] searchDuckDuckGo: navigating to ${url}`);
+  console.log(`[search] searchDuckDuckGo: navigating to ${url}`);
 
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
 
   const currentUrl = page.url();
-  console.log(`[agent] searchDuckDuckGo: landed on ${currentUrl}`);
+  console.log(`[search] searchDuckDuckGo: landed on ${currentUrl}`);
 
-  // Wait for results to load
   await page.waitForSelector('article[data-testid="result"], ol.react-results--main li', { timeout: 10000 }).catch(() => null);
   await page.waitForTimeout(1000);
 
-  // Debug screenshot
-  try {
-    await page.screenshot({ path: 'debug_duckduckgo.png' });
-    console.log('[agent] searchDuckDuckGo: screenshot saved');
-  } catch {}
+  if (process.env.AGENT_DEBUG) {
+    await saveDebugScreenshot(page, 'debug_duckduckgo.png');
+  }
 
   const items: Omit<SerpResult, 'rank'>[] = await page.evaluate((maxK: number) => {
     const out: { title: string; url: string; snippet?: string }[] = [];
@@ -128,9 +144,8 @@ async function searchDuckDuckGo(page: any, query: string, topK: number, lang: st
     return out.slice(0, maxK);
   }, topK);
 
-  console.log(`[agent] searchDuckDuckGo: found ${items.length} raw results`);
+  console.log(`[search] searchDuckDuckGo: found ${items.length} raw results`);
 
-  // Filter out DuckDuckGo internal URLs
   const filtered = items.filter(r => {
     try {
       const u = new URL(r.url);
@@ -147,51 +162,45 @@ async function searchGoogle(page: any, query: string, topK: number, lang: string
   const hl = (lang || 'en').toLowerCase();
   const gl = 'us';
 
-  // First visit google.com to establish cookies
   await page.goto('https://www.google.com/', { waitUntil: 'networkidle', timeout: 20000 }).catch(() => {});
-  await page.waitForTimeout(1000 + Math.random() * 1000); // Random delay 1-2s
+  await page.waitForTimeout(1000 + Math.random() * 1000);
 
-  // Simulate human-like mouse movement
   await page.mouse.move(100 + Math.random() * 200, 100 + Math.random() * 200);
   await page.waitForTimeout(500 + Math.random() * 500);
 
-  // Build search URL without suspicious parameters
   const url = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=${hl}&gl=${gl}&num=${Math.min(10, Math.max(1, topK))}`;
-  console.log(`[agent] searchGoogle: navigating to ${url}`);
+  console.log(`[search] searchGoogle: navigating to ${url}`);
   await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
 
-  // Debug: capture what we got
   const currentUrl = page.url();
-  console.log(`[agent] searchGoogle: landed on ${currentUrl}`);
+  console.log(`[search] searchGoogle: landed on ${currentUrl}`);
 
-  // Check if we hit CAPTCHA
   if (currentUrl.includes('/sorry/') || currentUrl.includes('CAPTCHA')) {
-    console.error('[agent] searchGoogle: CAPTCHA detected!');
-    await page.screenshot({ path: 'debug_captcha.png' });
+    console.error('[search] searchGoogle: CAPTCHA detected!');
+    try {
+      const os = await import('os');
+      const path = await import('path');
+      const p = path.join(os.tmpdir(), 'debug_captcha.png');
+      await page.screenshot({ path: p });
+      console.error(`[search] CAPTCHA screenshot saved to ${p}`);
+    } catch {}
     throw new Error('Google CAPTCHA detected');
   }
 
   await handleGoogleConsent(page);
   await page.waitForTimeout(500 + Math.random() * 500);
 
-  // Give the page a little time to render results and avoid being too strict on selectors
   await page.waitForTimeout(500);
   await page.waitForSelector('#search, div#rcnt', { timeout: 8000 }).catch(() => null);
-  // Nudge rendering and lazy content
   try {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   } catch {}
   await page.waitForTimeout(300);
 
-  // Debug: save screenshot and check for selectors
-  try {
-    await page.screenshot({ path: 'debug_google_search.png' });
-    console.log('[agent] searchGoogle: screenshot saved to debug_google_search.png');
-  } catch (e) {
-    console.error('[agent] searchGoogle: screenshot failed', e);
+  if (process.env.AGENT_DEBUG) {
+    await saveDebugScreenshot(page, 'debug_google_search.png');
   }
 
-  // Check what selectors exist
   const selectorDebug = await page.evaluate(() => {
     const h3Count = document.querySelectorAll('#search a[href] h3').length;
     const searchDiv = document.querySelector('#search');
@@ -199,25 +208,52 @@ async function searchGoogle(page: any, query: string, topK: number, lang: string
     const title = document.title;
     return { h3Count, hasSearchDiv: !!searchDiv, hasRcntDiv: !!rcntDiv, title };
   });
-  console.log('[agent] searchGoogle: selector debug:', selectorDebug);
+  console.log('[search] searchGoogle: selector debug:', selectorDebug);
 
   const items: Omit<SerpResult, 'rank'>[] = await page.evaluate((maxK: number) => {
     const out: { title: string; url: string; snippet?: string }[] = [];
 
-    // Primary: organic results where an anchor contains an H3
-    const candidates = Array.from(document.querySelectorAll('#search a[href] h3')) as HTMLElement[];
-    for (const h3 of candidates) {
+    // Tier 1: modern organic results
+    const tier1 = Array.from(document.querySelectorAll('#search a[href] h3')) as HTMLElement[];
+    for (const h3 of tier1) {
       const a = h3.closest('a') as HTMLAnchorElement | null;
       if (!a) continue;
       const title = (h3.innerText || '').trim();
       const href = (a.href || '').trim();
       if (!title || !href.startsWith('http')) continue;
-      // Try to find a nearby snippet
       const block = (h3.closest('div.g, div.MjjYud, div[data-hveid]') as HTMLElement) || undefined;
       const snippetEl = (block?.querySelector('div.VwiC3b, div[data-content-feature="1"], div[data-snf], div[data-md]') as HTMLElement) || null;
       const snippet = (snippetEl?.innerText || '').trim();
       out.push({ title, url: href, snippet });
       if (out.length >= maxK) break;
+    }
+
+    // Tier 2: alternative selectors for different Google layouts
+    if (out.length === 0) {
+      const tier2 = Array.from(document.querySelectorAll('div[data-sokoban-grid] a h3, div.g a h3, div.yuRUbf a h3')) as HTMLElement[];
+      for (const h3 of tier2) {
+        const a = h3.closest('a') as HTMLAnchorElement | null;
+        if (!a) continue;
+        const title = (h3.innerText || '').trim();
+        const href = (a.href || '').trim();
+        if (!title || !href.startsWith('http')) continue;
+        out.push({ title, url: href });
+        if (out.length >= maxK) break;
+      }
+    }
+
+    // Tier 3: broad anchor fallback
+    if (out.length === 0) {
+      const tier3 = Array.from(document.querySelectorAll('a[ping] h3, a[data-ved] h3')) as HTMLElement[];
+      for (const h3 of tier3) {
+        const a = h3.closest('a') as HTMLAnchorElement | null;
+        if (!a) continue;
+        const title = (h3.innerText || '').trim();
+        const href = (a.href || '').trim();
+        if (!title || !href.startsWith('http')) continue;
+        out.push({ title, url: href });
+        if (out.length >= maxK) break;
+      }
     }
 
     // Deduplicate by URL
@@ -230,24 +266,22 @@ async function searchGoogle(page: any, query: string, topK: number, lang: string
     .map(r => ({ ...r, url: unwrapGoogleUrl(r.url) }))
     .filter(r => !isGoogleInternalUrl(r.url));
 
-  console.log(`[agent] searchGoogle: raw=${items.length}, unwrapped=${unwrapped.length}`);
+  console.log(`[search] searchGoogle: raw=${items.length}, unwrapped=${unwrapped.length}`);
 
   const filterFn = buildKeywordFilter(query);
   const filtered = unwrapped.filter((r: Omit<SerpResult, 'rank'>) => filterFn(r.title, r.snippet));
   const finalBase = filtered.length >= Math.max(1, Math.floor(topK / 2)) ? filtered : unwrapped;
   const final = finalBase.slice(0, topK).map((r: Omit<SerpResult, 'rank'>) => ({ title: r.title, url: r.url, snippet: r.snippet }));
 
-  console.log(`[agent] searchGoogle: filtered=${filtered.length}, final=${final.length}`);
+  console.log(`[search] searchGoogle: filtered=${filtered.length}, final=${final.length}`);
   return final;
 }
 
-export async function searchWeb(query: string, topK = 10, lang = 'en'): Promise<{ engineUsed: 'google' | 'duckduckgo'; results: SerpResult[]; browser: Browser }> {
-  try { console.log(`[agent] searchWeb → query="${query}" topK=${topK} lang=${lang}`); } catch {}
+export async function searchWeb(query: string, topK = 10, lang = 'en', existingBrowser?: Browser): Promise<{ engineUsed: 'google' | 'duckduckgo'; results: SerpResult[]; browser: Browser }> {
+  console.log(`[search] searchWeb → query="${query}" topK=${topK} lang=${lang}`);
 
-  // Launch browser with stealth plugin enabled
-  // The stealth plugin automatically handles most anti-detection measures
-  const browser = await chromium.launch({
-    headless: false, // Headed mode is more reliable
+  const browser: Browser = existingBrowser ?? await (chromium as any).launch({
+    headless: false,
     args: [
       '--disable-blink-features=AutomationControlled',
       '--no-sandbox',
@@ -255,8 +289,8 @@ export async function searchWeb(query: string, topK = 10, lang = 'en'): Promise<
       '--disable-dev-shm-usage',
       '--disable-web-security',
       '--disable-features=IsolateOrigins,site-per-process',
-      '--start-maximized'
-    ]
+      '--start-maximized',
+    ],
   }) as Browser;
 
   const context = await browser.newContext({
@@ -270,30 +304,35 @@ export async function searchWeb(query: string, topK = 10, lang = 'en'): Promise<
 
   let items: Omit<SerpResult, 'rank'>[] = [];
   let engineUsed: 'google' | 'duckduckgo' = 'google';
+  let googleError: unknown;
 
   // Try Google first (with stealth plugin enabled)
   try {
-    console.log('[agent] searchWeb: trying Google with stealth mode...');
+    console.log('[search] searchWeb: trying Google with stealth mode...');
     items = await searchGoogle(page, query, topK, lang);
     if (items.length === 0) {
       throw new Error('Google returned 0 results');
     }
   } catch (err) {
-    console.warn('[agent] searchGoogle failed, falling back to DuckDuckGo:', err);
-    // Fallback to DuckDuckGo if Google fails
+    googleError = err;
+    console.warn('[search] Google failed, falling back to DuckDuckGo:', err instanceof Error ? err.message : err);
     try {
       items = await searchDuckDuckGo(page, query, topK, lang);
       engineUsed = 'duckduckgo';
+      if (items.length === 0) {
+        throw new ScraperError('both', `Both Google and DuckDuckGo returned 0 results. Google error: ${googleError instanceof Error ? googleError.message : googleError}`);
+      }
     } catch (err2) {
-      console.error('[agent] searchDuckDuckGo also failed:', err2);
-      items = [];
+      if (err2 instanceof ScraperError) throw err2;
+      console.error('[search] DuckDuckGo also failed:', err2 instanceof Error ? err2.message : err2);
+      throw new ScraperError('both', `Both Google and DuckDuckGo failed. Google: ${googleError instanceof Error ? googleError.message : googleError}. DuckDuckGo: ${err2 instanceof Error ? err2.message : err2}`);
     }
   }
 
   const ranked: SerpResult[] = items.map((r, i) => ({ rank: i + 1, title: r.title, url: r.url, snippet: r.snippet }));
 
-  try { console.log(`[agent] searchWeb ← results=${ranked.length} engine=${engineUsed}`); } catch {}
+  console.log(`[search] searchWeb ← results=${ranked.length} engine=${engineUsed}`);
   await page.close();
+  await context.close();
   return { engineUsed, results: ranked, browser };
 }
-

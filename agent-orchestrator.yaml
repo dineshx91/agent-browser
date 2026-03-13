@@ -1,8 +1,8 @@
 dataDir: ~/.agent-orchestrator
 worktreeDir: ~/.worktrees
-port: 3002
+port: 3000
 defaults:
-  runtime: process
+  runtime: tmux
   agent: claude-code
   workspace: worktree
   notifiers:
@@ -11,6 +11,6 @@ projects:
   agenBrowser-main:
     name: agenBrowser-main
     sessionPrefix: am
-    repo: Digital-Enterprise-1B/agenBrowser
-    path: E:\AgenticAI\agenBrowser-main
+    repo: dineshx91/agent-browser
+    path: /mnt/e/AgenticAI/agenBrowser-main
     defaultBranch: main

@@ -11,6 +11,7 @@ export const Extraction = z.object({
   url: z.string().url(),
   text: z.string(),
   wordCount: z.number(),
+  error: z.string().optional(),
 });
 
 export const Quality = z.object({
@@ -27,11 +28,9 @@ export const AgentStateSchema = z.object({
   searchTerms: z.array(z.string()).default([]),
   serp: z.array(SerpItem).default([]),
   selectedUrls: z.array(z.string().url()).default([]),
-  extractions: z.record(z.string().url(), Extraction).default({} as any),
+  extractions: z.record(z.string(), Extraction).default({}),
   quality: Quality.optional(),
   synthesis: z.string().optional(),
 });
 
 export type AgentState = z.infer<typeof AgentStateSchema>;
-
-
