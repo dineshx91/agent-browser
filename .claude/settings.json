@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "E:\\AgenticAI\\agenBrowser-main\\.claude\\metadata-updater.sh",
+            "command": "/mnt/e/AgenticAI/agenBrowser-main/.claude/metadata-updater.sh",
             "timeout": 5000
           }
         ]

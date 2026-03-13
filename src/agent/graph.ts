@@ -5,11 +5,21 @@ import { rankUrlsNode } from './nodes/rankUrls';
 import { extractNode } from './nodes/extract';
 import { qualityNode } from './nodes/quality';
 import { synthesizeNode } from './nodes/synthesize';
+import { launchBrowser, RunContext } from '../browser/pool';
 
 // Minimal LangGraph-like orchestration without importing lib to keep deps light.
 // If using @langchain/langgraph, replace this with a proper StateGraph assembly.
 
 export type RunOptions = { qualityThreshold?: number };
+
+/**
+ * Merges a node's partial update into the current state and validates the
+ * result with Zod. Any node that drops a required field will immediately throw
+ * a ZodError naming the offending field instead of propagating silently.
+ */
+function mergeState(current: AgentState, update: Partial<AgentState>): AgentState {
+  return AgentStateSchema.parse({ ...current, ...update });
+}
 
 export async function runAgent(initial: Partial<AgentState>, opts: RunOptions = {}): Promise<AgentState> {
   let state = AgentStateSchema.parse({
@@ -25,23 +35,28 @@ export async function runAgent(initial: Partial<AgentState>, opts: RunOptions = 
   });
 
   const threshold = opts.qualityThreshold ?? 0.65;
+  const browser = await launchBrowser();
+  const ctx: RunContext = { browser };
 
-  for (let i = 0; i < state.maxAttempts; i++) {
-    state = { ...state, ...(await planTermsNode(state)) } as AgentState;
-    state = { ...state, ...(await webSearchNode(state)) } as AgentState;
-    state = { ...state, ...(await rankUrlsNode(state)) } as AgentState;
-    state = { ...state, ...(await extractNode(state)) } as AgentState;
-    state = { ...state, ...(await qualityNode(state)) } as AgentState;
+  try {
+    for (let i = 0; i < state.maxAttempts; i++) {
+      state = mergeState(state, await planTermsNode(state));
+      state = mergeState(state, await webSearchNode(state, ctx));
+      state = mergeState(state, await rankUrlsNode(state));
+      state = mergeState(state, await extractNode(state, ctx));
+      state = mergeState(state, await qualityNode(state));
 
-    if ((state.quality?.score || 0) >= threshold) {
-      state = { ...state, ...(await synthesizeNode(state)) } as AgentState;
-      return state;
+      if ((state.quality?.score || 0) >= threshold) {
+        state = mergeState(state, await synthesizeNode(state));
+        return state;
+      }
     }
+
+    // Final attempt synthesis even if below threshold
+    state = mergeState(state, await synthesizeNode(state));
+    return state;
+  } finally {
+    console.log('[graph] closing browser');
+    await browser.close();
   }
-
-  // Final attempt synthesis even if below threshold
-  state = { ...state, ...(await synthesizeNode(state)) } as AgentState;
-  return state;
 }
-
-

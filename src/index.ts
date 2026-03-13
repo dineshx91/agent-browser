@@ -43,9 +43,9 @@ export async function browser_search_and_extract(input: ToolInput): Promise<Tool
 }
 
 // Lightweight helpers to integrate with agents/graphs without changing existing API
-export async function search_only(query: string, top_k = 10, lang = 'en') {
-  const { results, browser, engineUsed } = await searchWeb(query, top_k, lang);
-  return { results, browser, engine: engineUsed };
+export async function search_only(query: string, top_k = 10, lang = 'en', browser?: import('playwright').Browser) {
+  const { results, browser: b, engineUsed } = await searchWeb(query, top_k, lang, browser);
+  return { results, browser: b, engine: engineUsed };
 }
 
 export async function extract_only(browser: import('playwright').Browser, urls: string[], opts?: { concurrency?: number; timeout_ms?: number }) {
