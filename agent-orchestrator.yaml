@@ -1,0 +1,16 @@
+dataDir: ~/.agent-orchestrator
+worktreeDir: ~/.worktrees
+port: 3002
+defaults:
+  runtime: process
+  agent: claude-code
+  workspace: worktree
+  notifiers:
+    - desktop
+projects:
+  agenBrowser-main:
+    name: agenBrowser-main
+    sessionPrefix: am
+    repo: Digital-Enterprise-1B/agenBrowser
+    path: E:\AgenticAI\agenBrowser-main
+    defaultBranch: main

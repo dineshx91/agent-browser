@@ -72,4 +72,8 @@ async function main() {
 
 main().catch(err => { console.error('Error:', err); process.exit(1); });
 
+//This is a test section to test FileOps Library
 
+let test = "Test File Ops Library";
+
+console.log(test);
